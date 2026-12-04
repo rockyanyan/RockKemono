@@ -111,6 +111,10 @@ the platform-filtered search, the creator directory, both random endpoints, and 
 ceiling. It asserts that a post's identity really is the `service/user/id` triple and that every
 download URL is absolute.
 
+`UiSmokeTest` checks the drawer wiring, that the random actions exist on Home and disappear
+elsewhere, and that Search really builds the mode switch plus one platform chip per service.
+25 tests in total (10 live API, 10 screenshot, 5 smoke).
+
 ---
 
 ## How it works
