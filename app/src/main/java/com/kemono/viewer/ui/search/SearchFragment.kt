@@ -131,12 +131,13 @@ class SearchFragment : Fragment() {
 
     /** Creators are a one-column list; posts are a two-column grid. */
     private fun applyMode() {
-        b.recycler.adapter = if (creatorsMode) creatorAdapter else postAdapter
+        // Layout manager first: RecyclerView expects it to exist before an adapter.
         b.recycler.layoutManager = if (creatorsMode) {
             LinearLayoutManager(requireContext())
         } else {
             GridLayoutManager(requireContext(), 2)
         }
+        b.recycler.adapter = if (creatorsMode) creatorAdapter else postAdapter
         b.empty.text = getString(
             if (creatorsMode) R.string.search_empty_creators else R.string.search_empty_hint
         )
