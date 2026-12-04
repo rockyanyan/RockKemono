@@ -116,4 +116,6 @@
     <string name="random_creator">随机作者</string>
     <string name="random_failed">没有找到随机作品，请重试</string>
     <string name="explore_empty">暂无标签</string>
+    <string name="download_error_unreachable">无法连接 %1$s。当前网络访问不了该文件服务器，请换网络或用代理后重试。</string>
+    <string name="download_error_stalled">下载在 %1$s 处中断，点「重试」可续传。</string>
 </resources>

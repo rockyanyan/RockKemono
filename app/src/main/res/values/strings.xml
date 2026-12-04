@@ -126,4 +126,6 @@
     <string name="random_creator">Random creator</string>
     <string name="random_failed">Could not find a random post. Try again.</string>
     <string name="explore_empty">No tags loaded yet</string>
+    <string name="download_error_unreachable">Cannot reach %1$s. The file server is blocked on this network — switch to another network or use a proxy, then tap Retry.</string>
+    <string name="download_error_stalled">Download stalled at %1$s. Tap Retry to resume.</string>
 </resources>

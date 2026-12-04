@@ -11,6 +11,7 @@ import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
 import coil.load
 import com.kemono.viewer.R
+import com.kemono.viewer.data.net.Api
 import com.kemono.viewer.databinding.ActivityImageViewerBinding
 import com.kemono.viewer.databinding.ItemViewerImageBinding
 import androidx.fragment.app.Fragment
@@ -50,9 +51,28 @@ class ImageViewerActivity : AppCompatActivity() {
         }
         override fun onCreateView(i: LayoutInflater, c: ViewGroup?, s: Bundle?): View {
             val b = ItemViewerImageBinding.inflate(i, c, false)
-            b.ivImage.load(url) {
-                crossfade(true)
-                listener(onSuccess = { _, _ -> b.progress.visibility = View.GONE })
+            // Full-size bytes live on the n1..n4 CDN, which is blocked on some
+            // networks while img.kemono.cr keeps working. Show the thumbnail
+            // first (it arrives in seconds) and only then ask for the original,
+            // so a blocked CDN degrades to a smaller image instead of a blank
+            // screen that sits behind a 15 s connect timeout.
+            val thumb = Api.thumbFor(url)
+            if (thumb.isEmpty()) {
+                b.ivImage.load(url) {
+                    crossfade(true)
+                    listener(onSuccess = { _, _ -> b.progress.visibility = View.GONE })
+                }
+            } else {
+                b.ivImage.load(thumb) {
+                    crossfade(true)
+                    listener(onSuccess = { _, _ ->
+                        b.progress.visibility = View.GONE
+                        b.ivImage.load(url) {
+                            crossfade(true)
+                            listener(onSuccess = { _, _ -> b.progress.visibility = View.GONE })
+                        }
+                    })
+                }
             }
             b.ivImage.setOnClickListener { activity?.finish() }
             return b.root

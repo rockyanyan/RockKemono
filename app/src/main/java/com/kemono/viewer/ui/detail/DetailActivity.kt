@@ -177,7 +177,13 @@ class DetailActivity : AppCompatActivity() {
             VH(ItemImageBinding.inflate(LayoutInflater.from(p.context), p, false))
 
         override fun onBindViewHolder(h: VH, p: Int) {
-            h.b.ivImage.load(urls[p]) {
+            // Grid cells are small, so ask for the thumbnail: it is served by
+            // img.kemono.cr, which stays reachable when the n1..n4 CDN nodes
+            // are blocked. Falls back to the full-size URL when it cannot be
+            // derived (e.g. a plain <img> from the post body).
+            val full = urls[p]
+            val thumb = Api.thumbFor(full).ifEmpty { full }
+            h.b.ivImage.load(thumb) {
                 crossfade(true)
                 placeholder(R.drawable.bg_card)
                 error(R.drawable.ic_broken_image)

@@ -77,8 +77,21 @@ class App : Application(), ImageLoaderFactory {
                 }
             })
             .dispatcher(dispatcher)
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            // Media requests used to go out with OkHttp's default UA and no
+            // Referer. ddos-guard sits in front of the origin and the n1..n4
+            // nodes, so a bare OkHttp request is challenged and hangs until the
+            // read timeout — that is why covers and full-size images never
+            // appeared. img.kemono.cr tolerates any UA, but the same headers
+            // also cover the redirected origin requests.
+            .addInterceptor { chain ->
+                val h = com.kemono.viewer.data.net.Api.imageHeaders()
+                var req = chain.request()
+                val b = req.newBuilder()
+                h.forEach { (k, v) -> if (req.header(k) == null) b.header(k, v) }
+                chain.proceed(b.build())
+            }
             .build()
         return ImageLoader.Builder(this)
             .okHttpClient(client)

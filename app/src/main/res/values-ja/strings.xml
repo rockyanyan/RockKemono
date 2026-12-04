@@ -116,4 +116,6 @@
     <string name="random_creator">ランダム作者</string>
     <string name="random_failed">ランダム投稿が見つかりませんでした</string>
     <string name="explore_empty">タグがありません</string>
+    <string name="download_error_unreachable">%1$s に接続できません。このネットワークではファイルサーバーに到達できません。別のネットワークかプロキシを使って再試行してください。</string>
+    <string name="download_error_stalled">%1$s でダウンロードが停止しました。再試行で続きから再開できます。</string>
 </resources>

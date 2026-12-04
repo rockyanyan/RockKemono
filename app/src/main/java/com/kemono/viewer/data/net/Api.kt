@@ -29,6 +29,14 @@ object Api {
     const val HOST = "kemono.cr"
     const val BASE = "https://kemono.cr"
 
+    /**
+     * Thumbnail host. The site's bundle sets `Ao = "//img.kemono.cr"` and routes
+     * every `post-card__image` / gallery thumbnail through it. Hitting
+     * `kemono.cr/thumbnail/...` instead is rejected by ddos-guard for non-browser
+     * clients, so covers must come from here.
+     */
+    const val IMAGE_BASE = "https://img.kemono.cr"
+
     /** The API only answers when it believes it is talking to a browser CSS fetch. */
     private const val ACCEPT_API = "text/css"
 
@@ -70,15 +78,36 @@ object Api {
         .followSslRedirects(true)
         .build()
 
+    /**
+     * Client for binary downloads.
+     *
+     * Deliberately has NO `callTimeout`: that is a deadline for the whole call,
+     * so the 60 s used for JSON requests silently killed every download that
+     * took longer than a minute — large videos could never finish and reported
+     * a bare "timeout" failure. Only per-socket timeouts apply here.
+     */
+    private fun buildDownloadClient() = buildClient().newBuilder()
+        .callTimeout(0, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .build()
+
     private fun client(): OkHttpClient = client ?: synchronized(this) { client ?: buildClient().also { client = it } }
 
-    /** Rebuild the client after network settings change (pinned IP). */
+    @Volatile
+    private var dlClient: OkHttpClient? = null
+
+    /** Rebuild the clients after network settings change (pinned IP). */
     fun invalidate() {
-        synchronized(this) { client = null }
+        synchronized(this) {
+            client = null
+            dlClient = null
+        }
     }
 
-    /** Configured client (site-aware DNS, redirects, timeouts) for binary downloads. */
-    fun downloadClient(): OkHttpClient = client()
+    /** Configured client (site-aware DNS, redirects, no call deadline) for binary downloads. */
+    fun downloadClient(): OkHttpClient =
+        dlClient ?: synchronized(this) { dlClient ?: buildDownloadClient().also { dlClient = it } }
 
     /** GET with retries — the API drops connections under load and behind Cloudflare. */
     fun get(path: String, tries: Int = 4): String {
@@ -203,9 +232,34 @@ object Api {
         null
     }
 
+    /**
+     * Thumbnail URL for a full-size media URL, or "" when it cannot be derived.
+     *
+     * Full-size files live on `n1..n4.kemono.cr` (`/data/...`), which is
+     * unreachable on some networks while `img.kemono.cr` keeps working — the
+     * site's own gallery shows `img.kemono.cr/thumbnail/data{path}` for every
+     * grid cell for exactly that reason. Deriving the same URL here lets the
+     * detail gallery render even when the CDN nodes are blocked.
+     */
+    fun thumbFor(url: String): String {
+        val i = url.indexOf("/data/")
+        if (i < 0) return ""
+        val path = url.substring(i + 5).substringBefore('?')
+        if (path.isEmpty()) return ""
+        return IMAGE_BASE + "/thumbnail/data" + path
+    }
+
+    /**
+     * Headers for media requests (Coil images, VideoView, downloads).
+     *
+     * `img.kemono.cr` answers without any of these, but the `n1..n4` nodes and
+     * the origin sit behind ddos-guard, which challenges non-browser agents —
+     * so send a browser UA everywhere.
+     */
     fun imageHeaders(): Map<String, String> = mapOf(
         "User-Agent" to UA,
         "Accept" to "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
         "Referer" to "$BASE/",
+        "Accept-Language" to "en-US,en;q=0.9",
     )
 }

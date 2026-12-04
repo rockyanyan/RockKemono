@@ -140,11 +140,38 @@ class DownloadService : Service() {
             }
         } catch (e: Exception) {
             Log.w("DownloadService", "failed ${task.url}: ${e.message}")
-            DownloadStore.upsert(current.copy(status = DownloadTask.STATUS_FAILED, error = e.message ?: "error"))
+            val reason = describeFailure(e, task.url)
+            DownloadStore.upsert(current.copy(status = DownloadTask.STATUS_FAILED, error = reason))
             notifyProgress(0, 0, getString(R.string.download_failed) + ": " + task.fileName)
         } finally {
             jobs.remove(task.id)
             stopSelfIfIdle()
+        }
+    }
+
+    /**
+     * Turn an OkHttp failure into something a user can act on.
+     *
+     * The media hosts (`n1..n4.kemono.cr`) are frequently unreachable on
+     * mainland ISPs — the TCP connect just times out — and the raw
+     * "timeout"/"Failed to connect" text gives no hint about that. A failed
+     * connect therefore reports the host and points at the network, while a
+     * read timeout (connection established, bytes stopped) stays distinct.
+     */
+    private fun describeFailure(e: Exception, url: String): String {
+        val host = runCatching { java.net.URI(url).host }.getOrNull().orEmpty()
+        val msg = e.message.orEmpty()
+        return when {
+            e is java.net.SocketTimeoutException && msg.contains("connect", ignoreCase = true) ->
+                getString(R.string.download_error_unreachable, host)
+            e is java.net.ConnectException || e is java.net.UnknownHostException ->
+                getString(R.string.download_error_unreachable, host)
+            e is java.net.SocketTimeoutException ->
+                getString(R.string.download_error_stalled, host)
+            e is java.io.IOException && msg.contains("unexpected end of stream", ignoreCase = true) ->
+                getString(R.string.download_error_stalled, host)
+            msg.isBlank() -> getString(R.string.download_failed)
+            else -> msg
         }
     }
 

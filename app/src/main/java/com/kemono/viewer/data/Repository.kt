@@ -1,4 +1,4 @@
-﻿package com.kemono.viewer.data
+package com.kemono.viewer.data
 
 import com.kemono.viewer.data.model.CreatorItem
 import com.kemono.viewer.data.model.DownloadLink
@@ -38,11 +38,29 @@ object Repository {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
+    /**
+     * Thumbnail URL.
+     *
+     * The site's own front end hard-codes `//img.kemono.cr` for every thumbnail
+     * (`Ao` in the bundle), and that host answers 200 straight away. Asking
+     * `kemono.cr/thumbnail/...` instead only works with a browser User-Agent +
+     * Referer — behind ddos-guard an OkHttp-style client is challenged and the
+     * request times out, which is exactly why covers never loaded.
+     */
     private fun thumbUrl(path: String): String =
-        if (path.isBlank()) "" else Api.BASE + "/thumbnail/data" + path
+        if (path.isBlank()) "" else Api.IMAGE_BASE + "/thumbnail/data" + path
 
-    private fun fileUrl(path: String, server: String = ""): String =
-        if (path.isBlank()) "" else (server.ifBlank { Api.BASE } + "/data" + path)
+    /**
+     * Full-size file URL. [server] is the CDN node the detail API names for this
+     * file; when it is missing we fall back to the origin, which 302s onward.
+     * The `?f=` query carries the original file name so downloads keep it.
+     */
+    private fun fileUrl(path: String, server: String = "", name: String = ""): String {
+        if (path.isBlank()) return ""
+        val base = server.ifBlank { Api.BASE }
+        val q = if (name.isBlank()) "" else "?f=" + enc(name)
+        return base + "/data" + path + q
+    }
 
     /** First usable attachment path, used as the grid cover. */
     private fun coverPath(o: JSONObject): String {
@@ -223,7 +241,7 @@ object Repository {
                 if (path.isEmpty()) continue
                 val server = a.optString("server")
                 val name = a.optString("name").ifEmpty { path.substringAfterLast('/') }
-                val url = fileUrl(path, server)
+                val url = fileUrl(path, server, name)
                 if (isImage(path)) images.add(url)
                 if (isVideo(path)) videos.add(VideoEmbed(url, "video"))
                 downloads.add(DownloadLink(name, url))
@@ -234,8 +252,8 @@ object Repository {
         val file = post.optJSONObject("file")
         val filePath = file?.optString("path").orEmpty()
         if (filePath.isNotEmpty()) {
-            val url = fileUrl(filePath)
             val name = file?.optString("name").orEmpty().ifEmpty { filePath.substringAfterLast('/') }
+            val url = fileUrl(filePath, name = name)
             if (isImage(filePath)) images.add(url)
             if (isVideo(filePath)) videos.add(VideoEmbed(url, "video"))
             if (downloads.none { it.url == url }) downloads.add(0, DownloadLink(name, url))
@@ -254,7 +272,7 @@ object Repository {
                 val p = previews.optJSONObject(i) ?: continue
                 val path = p.optString("path")
                 if (path.isEmpty()) continue
-                val url = fileUrl(path, p.optString("server"))
+                val url = fileUrl(path, p.optString("server"), p.optString("name"))
                 if (isImage(path)) images.add(url)
             }
         }
