@@ -116,7 +116,7 @@ download URL is absolute.
 elsewhere, that Search really builds the mode switch plus one platform chip per service, that
 `CreatorActivity` is declared in the manifest, and that back on Home opens the quit dialog
 instead of finishing silently.
-27 tests in total (10 live API, 11 screenshot, 8 smoke).
+29 tests in total (10 live API, 11 screenshot, 8 smoke).
 
 ---
 
