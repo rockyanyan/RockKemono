@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg">
+
+    <com.google.android.material.appbar.AppBarLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            app:title="@string/tab_settings" />
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView android:text="@string/settings_site" android:textColor="@color/accent"
+                android:textSize="13sp" android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <TextView android:id="@+id/tvSite" android:textColor="@color/text_primary"
+                android:textSize="15sp" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:layout_marginBottom="16dp" />
+
+            <TextView android:text="@string/settings_host_ip" android:textColor="@color/accent"
+                android:textSize="13sp" android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <EditText android:id="@+id/etHostIp" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:hint="@string/settings_host_ip_hint"
+                android:inputType="textUri" android:textColor="@color/text_primary" android:textColorHint="@color/text_muted"
+                android:singleLine="true" android:importantForAutofill="no" />
+            <Button android:id="@+id/btnTest" android:text="@string/settings_test_network"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" />
+
+            <TextView android:text="@string/settings_download_path" android:textColor="@color/accent"
+                android:textSize="13sp" android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <TextView android:id="@+id/tvSaveDir" android:textColor="@color/text_primary"
+                android:textSize="14sp" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
+            <Button android:id="@+id/btnPath" android:text="@string/settings_choose_path"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/swWifi" android:text="@string/settings_only_wifi"
+                android:textColor="@color/text_primary" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="12dp" />
+
+            <TextView android:text="@string/settings_language" android:textColor="@color/accent"
+                android:textSize="13sp" android:textStyle="bold" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginTop="16dp" />
+            <Button android:id="@+id/btnLanguage" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="4dp" />
+
+            <Button android:id="@+id/btnCheckUpdate" android:text="@string/settings_check_update"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" />
+
+            <Button android:id="@+id/btnGithub" android:text="@string/settings_github"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" />
+            <Button android:id="@+id/btnReset" android:text="@string/settings_reset"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+            <Button android:id="@+id/btnSave" android:text="@string/action_save"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+
+            <TextView android:id="@+id/tvVersion" android:textColor="@color/text_muted"
+                android:textSize="12sp" android:gravity="center" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="24dp" />
+        </LinearLayout>
+    </ScrollView>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>
