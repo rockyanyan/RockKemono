@@ -1,9 +1,10 @@
 package com.kemono.viewer.ui.home
 
+import android.widget.Toast
+import androidx.lifecycle.lifecycleScope
 import com.kemono.viewer.R
 import com.kemono.viewer.data.Repository
 import com.kemono.viewer.data.model.PagedPosts
-import androidx.lifecycle.lifecycleScope
 import com.kemono.viewer.ui.common.BaseListFragment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -21,9 +22,41 @@ class HomeFragment : BaseListFragment() {
         // Then replace it with a random gallery fetched in the background.
         viewLifecycleOwner.lifecycleScope.launch {
             val random = withContext(Dispatchers.IO) {
-                runCatching { Repository.randomBanner() }.getOrNull()
+                runCatching { Repository.randomCoveredPost() }.getOrNull()
             }
             if (isAdded && random != null) showBanner(random)
+        }
+    }
+
+    /** Called from the toolbar menu: jump straight to a random post. */
+    fun openRandomPost() {
+        val ctx = context ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            val ref = withContext(Dispatchers.IO) {
+                runCatching { Repository.randomPost() }.getOrNull()
+            }
+            if (!isAdded) return@launch
+            if (ref == null) {
+                Toast.makeText(ctx, R.string.random_failed, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            com.kemono.viewer.ui.detail.DetailActivity.open(ctx, ref.service, ref.user, ref.postId)
+        }
+    }
+
+    /** Called from the toolbar menu: jump straight to a random creator. */
+    fun openRandomCreator() {
+        val ctx = context ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            val ref = withContext(Dispatchers.IO) {
+                runCatching { Repository.randomCreator() }.getOrNull()
+            }
+            if (!isAdded) return@launch
+            if (ref == null) {
+                Toast.makeText(ctx, R.string.random_failed, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            com.kemono.viewer.ui.creator.CreatorActivity.open(ctx, ref.service, ref.user, "")
         }
     }
 }

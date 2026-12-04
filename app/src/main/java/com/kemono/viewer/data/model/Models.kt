@@ -71,6 +71,13 @@ data class PostDetail(
     val key: String get() = "$service/$user/$id"
 }
 
+/** What `/api/v1/posts/random` and `/api/v1/artists/random` answer. */
+data class RandomRef(
+    val service: String,
+    val user: String,
+    val postId: String = "",
+)
+
 data class PagedPosts(
     val items: List<PostCard>,
     val page: Int,

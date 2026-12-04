@@ -2,6 +2,7 @@ package com.kemono.viewer.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.Menu
 import android.view.MenuItem
 import android.widget.Toast
 import androidx.appcompat.app.ActionBarDrawerToggle
@@ -48,6 +49,33 @@ class MainActivity : AppCompatActivity(), NavigationView.OnNavigationItemSelecte
         }
     }
 
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.menu_home, menu)
+        return true
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        // Random actions only make sense on the home feed.
+        menu.findItem(R.id.nav_random_post).isVisible = currentNavId == R.id.nav_home
+        menu.findItem(R.id.nav_random_creator).isVisible = currentNavId == R.id.nav_home
+        return super.onPrepareOptionsMenu(menu)
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        val current = supportFragmentManager.findFragmentById(R.id.fcv_main)
+        when (item.itemId) {
+            R.id.nav_random_post -> {
+                (current as? HomeFragment)?.openRandomPost()
+                return true
+            }
+            R.id.nav_random_creator -> {
+                (current as? HomeFragment)?.openRandomCreator()
+                return true
+            }
+        }
+        return super.onOptionsItemSelected(item)
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("navId", currentNavId)
         super.onSaveInstanceState(outState)
@@ -67,6 +95,7 @@ class MainActivity : AppCompatActivity(), NavigationView.OnNavigationItemSelecte
             .commit()
         currentNavId = itemId
         b.navView.setCheckedItem(itemId)
+        invalidateOptionsMenu()
         title = when (itemId) {
             R.id.nav_explore -> getString(R.string.tab_explore)
             R.id.nav_search -> getString(R.string.tab_search)

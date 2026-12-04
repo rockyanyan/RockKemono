@@ -25,6 +25,10 @@ no analytics.
 | :-----: | :-------: | :------: |
 | ![History](docs/screenshots/07_history.png) | ![Downloads](docs/screenshots/08_downloads.png) | ![Settings](docs/screenshots/09_settings.png) |
 
+| Creator search |
+| :------------: |
+| ![Creators](docs/screenshots/10_creators.png) |
+
 These are not mock-ups: the tests in `ScreenshotTest` inflate the real layouts, run the real
 activities, and draw the live view tree to PNG. Only remote cover images are replaced with
 locally generated gradients, because the test JVM has no network.
@@ -36,8 +40,14 @@ locally generated gradients, because the test JVM has no network.
 **Browse**
 - Latest-post feed with a collapsing brand header and infinite scroll.
 - Popular-tag cloud, tap a tag to open its post list.
-- Keyword search across post titles and tags.
+- Keyword search across post titles and tags, with a **Posts / Creators** switch.
+- **Platform filter** — narrow any search to one of the nine mirrored sites
+  (patreon, fanbox, gumroad, discord, fantia, boosty, subscribestar, dlsite, afdian).
+- **Creator search** over the full directory of 108k artists, matched on display name or
+  handle, with a one-tap jump to that creator's page.
 - Creator pages: avatar, post count and the creator's full post history.
+- **Random discovery** from the home toolbar: *Random post* (dice icon) opens an arbitrary
+  post anywhere on the site, *Random creator* opens an arbitrary artist.
 
 **Read a post**
 - Title, creator (tap to open their page), publish date, file and video counts.
@@ -96,9 +106,10 @@ used to publish.
 ./gradlew :app:testDebugUnitTest --tests "com.kemono.viewer.ApiIntegrationTest"
 ```
 
-`ApiIntegrationTest` covers list parsing, tags, search, tag pages, post detail, creator pages
-and the pagination ceiling. It asserts that a post's identity really is the
-`service/user/id` triple and that every download URL is absolute.
+`ApiIntegrationTest` covers list parsing, tags, search, tag pages, post detail, creator pages,
+the platform-filtered search, the creator directory, both random endpoints, and the pagination
+ceiling. It asserts that a post's identity really is the `service/user/id` triple and that every
+download URL is absolute.
 
 ---
 
@@ -125,6 +136,19 @@ Two quirks of the upstream API shape the code:
 
 Pagination also stops at `MAX_OFFSET = 50_000`: `/api/v1/posts?o=60000` answers HTTP 400,
 while `o=50000` still works.
+
+3. **`service=` is ignored by `/api/v1/posts`.** `?q=miko`, `?q=miko&service=fanbox` and
+   `?service=dlsite` all return byte-identical payloads. The platform filter therefore runs on
+   the page that just arrived; because a filtered page can be empty while more pages exist, the
+   list keeps paging (up to eight empty pages) until something matches.
+4. **`/api/v1/creators` has no server-side search.** It always answers with the whole
+   ~3.4 MB gzipped directory (108,063 entries), so `Repository.creators()` downloads it once
+   through the long-read client, caches it for 30 minutes, and filters locally — the same
+   thing the official web UI does.
+
+Random discovery uses the dedicated `GET /api/v1/posts/random` and `GET /api/v1/artists/random`
+endpoints, which return a `{service, artist_id, post_id}` triple, rather than picking a random
+offset in the feed.
 
 ### Media URLs
 
@@ -171,7 +195,7 @@ app/src/main/java/com/kemono/viewer/
     ├── creator/                creator page
     ├── detail/                 post detail, image viewer, video player
     ├── common/                 BaseListFragment, PagedController
-    ├── adapter/                grid adapter
+    ├── adapter/                grid + creator adapters
     └── settings/               settings screen
 ```
 

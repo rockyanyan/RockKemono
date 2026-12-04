@@ -115,4 +115,12 @@
     <string name="update_error">Could not check for updates: %1$s</string>
     <string name="update_download">Download</string>
     <string name="update_later">Later</string>
+    <string name="search_mode_posts">Posts</string>
+    <string name="search_mode_creators">Creators</string>
+    <string name="platform_all">All</string>
+    <string name="creator_service_posts">%1$s · %2$d posts</string>
+    <string name="search_empty_creators">No creators match that name</string>
+    <string name="random_post">Random post</string>
+    <string name="random_creator">Random creator</string>
+    <string name="random_failed">Could not find a random post. Try again.</string>
 </resources>

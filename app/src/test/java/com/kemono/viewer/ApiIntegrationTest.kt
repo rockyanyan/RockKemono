@@ -97,6 +97,54 @@ class ApiIntegrationTest {
         println("CREATOR ok: ${page.items.size} posts from ${card.service}/${card.user}")
     }
 
+    /** The platform filter is applied locally, so every hit must carry that service. */
+    @Test
+    fun platformFilteredSearchParses() = runBlocking {
+        assumeTrue("kemono.cr unreachable — skipping live test", online())
+        val all = Repository.searchPosts("miko", "", 1)
+        assertTrue("unfiltered search must return hits", all.items.isNotEmpty())
+        val fanbox = Repository.searchPosts("miko", "fanbox", 1)
+        assertTrue(
+            "filtered page must only contain the chosen platform",
+            fanbox.items.all { it.service == "fanbox" },
+        )
+        println("PLATFORM ok: ${all.items.size} unfiltered, ${fanbox.items.size} fanbox")
+    }
+
+    /** The creator directory is downloaded once and filtered on device. */
+    @Test
+    fun creatorDirectoryAndSearch() = runBlocking {
+        assumeTrue("kemono.cr unreachable — skipping live test", online())
+        val all = runCatching { Repository.creators() }.getOrNull()
+        assumeTrue("creator directory unavailable (rate limited?)", all != null)
+        assertTrue("expected a large creator directory", all!!.size > 1000)
+        val hits = Repository.findCreators("miko", "")
+        assertTrue("expected creators matching 'miko'", hits.isNotEmpty())
+        assertTrue(
+            "every hit must contain the query",
+            hits.all { it.name.lowercase().contains("miko") || it.user.lowercase().contains("miko") },
+        )
+        println("CREATORS ok: ${all.size} indexed, ${hits.size} matched 'miko', first=${hits.first().key}")
+    }
+
+    /** Both random endpoints must resolve to a usable (service, user) pair. */
+    @Test
+    fun randomEndpointsResolve() = runBlocking {
+        assumeTrue("kemono.cr unreachable — skipping live test", online())
+        val post = runCatching { Repository.randomPost() }.getOrNull()
+        val creator = runCatching { Repository.randomCreator() }.getOrNull()
+        assumeTrue("random endpoints unavailable (rate limited?)", post != null || creator != null)
+        post?.let {
+            assertTrue("random post needs a service", it.service.isNotBlank())
+            assertTrue("random post needs a user", it.user.isNotBlank())
+        }
+        creator?.let {
+            assertTrue("random creator needs a service", it.service.isNotBlank())
+            assertTrue("random creator needs a user", it.user.isNotBlank())
+        }
+        println("RANDOM ok: post=$post creator=$creator")
+    }
+
     /** The offset ceiling must never be crossed, or the API answers 400. */
     @Test
     fun paginationStopsAtOffsetCeiling() = runBlocking {

@@ -5,6 +5,7 @@ import com.kemono.viewer.data.model.DownloadLink
 import com.kemono.viewer.data.model.PagedPosts
 import com.kemono.viewer.data.model.PostCard
 import com.kemono.viewer.data.model.PostDetail
+import com.kemono.viewer.data.model.RandomRef
 import com.kemono.viewer.data.model.VideoEmbed
 import com.kemono.viewer.data.net.Api
 import com.kemono.viewer.data.model.decodeEntities
@@ -301,5 +302,123 @@ object Repository {
             tags = tags,
             metaLines = metaLines,
         )
+    }
+
+    /**
+     * Every platform the site mirrors, in the order the official UI lists them.
+     * Used by the search platform filter.
+     */
+    val SERVICES = listOf(
+        "patreon", "fanbox", "gumroad", "discord",
+        "fantia", "boosty", "subscribestar", "dlsite", "afdian",
+    )
+
+    /**
+     * Posts matching [query], optionally narrowed to one [service].
+     *
+     * The upstream API accepts a `service` parameter but ignores it for `/posts`
+     * (measured: identical payload with and without it), so the filter is applied
+     * to the page we just received. That keeps results correct without extra
+     * requests; a page simply yields fewer cards when a platform is selected.
+     */
+    suspend fun searchPosts(query: String, service: String, page: Int): PagedPosts =
+        withContext(Dispatchers.IO) {
+            if (pastEnd(page)) return@withContext emptyPage(page)
+            val offset = (page - 1) * PAGE_SIZE
+            val q = query.trim()
+            val path = if (q.isEmpty()) "/api/v1/posts?o=$offset"
+            else "/api/v1/posts?q=${enc(q)}&o=$offset"
+            val parsed = parsePosts(Api.json(path), page)
+            if (service.isEmpty()) parsed
+            else parsed.copy(items = parsed.items.filter { it.service == service })
+        }
+
+    // ---- creator index (the site filters its 108k-entry list client-side) ----
+
+    @Volatile private var creatorIndex: List<CreatorItem>? = null
+    @Volatile private var creatorIndexAt: Long = 0L
+
+    private fun creatorItemOf(o: JSONObject) = CreatorItem(
+        service = o.optString("service"),
+        user = o.optString("id"),
+        name = o.optString("name"),
+    )
+
+    /**
+     * The full creator directory.
+     *
+     * `/api/v1/creators` has no server-side search and answers with every creator
+     * in one ~3.4 MB gzipped array, so it is fetched once and cached in memory;
+     * filtering then happens locally, exactly like the official web UI does.
+     */
+    suspend fun creators(forceRefresh: Boolean = false): List<CreatorItem> = withContext(Dispatchers.IO) {
+        val cached = creatorIndex
+        val fresh = System.currentTimeMillis() - creatorIndexAt < 30 * 60 * 1000L
+        if (!forceRefresh && cached != null && fresh) return@withContext cached
+        val arr = JSONArray(Api.getLarge("/api/v1/creators"))
+        val out = ArrayList<CreatorItem>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val c = creatorItemOf(o)
+            if (c.user.isNotEmpty()) out.add(c)
+        }
+        creatorIndex = out
+        creatorIndexAt = System.currentTimeMillis()
+        out
+    }
+
+    /** Local creator search over the cached directory. */
+    suspend fun findCreators(query: String, service: String, limit: Int = 60): List<CreatorItem> {
+        val all = creators()
+        val q = query.trim().lowercase()
+        return all.asSequence()
+            .filter { service.isEmpty() || it.service == service }
+            .filter {
+                if (q.isEmpty()) true
+                else it.name.lowercase().contains(q) || it.user.lowercase().contains(q)
+            }
+            .take(limit)
+            .toList()
+    }
+
+    /** A random post anywhere on the site. */
+    suspend fun randomPost(): RandomRef? = withContext(Dispatchers.IO) {
+        runCatching {
+            val o = Api.json("/api/v1/posts/random")
+            RandomRef(
+                service = o.optString("service"),
+                user = o.optString("artist_id"),
+                postId = o.optString("post_id"),
+            )
+        }.getOrNull()?.takeIf { it.service.isNotEmpty() && it.user.isNotEmpty() }
+    }
+
+    /** A random creator. */
+    suspend fun randomCreator(): RandomRef? = withContext(Dispatchers.IO) {
+        runCatching {
+            val o = Api.json("/api/v1/artists/random")
+            RandomRef(service = o.optString("service"), user = o.optString("artist_id"))
+        }.getOrNull()?.takeIf { it.service.isNotEmpty() && it.user.isNotEmpty() }
+    }
+
+    /** A random post that has a cover image, for the home banner. */
+    suspend fun randomCoveredPost(): PostCard? = withContext(Dispatchers.IO) {
+        repeat(3) {
+            val ref = randomPost() ?: return@repeat
+            if (ref.postId.isEmpty()) return@repeat
+            val card = runCatching {
+                parseDetail(Api.json("/api/v1/${ref.service}/user/${ref.user}/post/${ref.postId}"),
+                    ref.service, ref.user, ref.postId)
+            }.getOrNull() ?: return@repeat
+            if (card.cover.isNotEmpty()) {
+                return@withContext PostCard(
+                    id = card.id, title = card.title, service = card.service,
+                    user = card.user, userName = card.userName, date = card.date,
+                    cover = card.cover, excerpt = card.excerpt,
+                    hasVideo = card.videos.isNotEmpty(), fileCount = card.images.size,
+                )
+            }
+        }
+        null
     }
 }

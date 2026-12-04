@@ -73,6 +73,22 @@ class ScreenshotTest {
         )
     }
 
+    /** Creators shown by the author-search screenshot. */
+    private val demoCreators: List<com.kemono.viewer.data.model.CreatorItem> = listOf(
+        Triple("sakura_miko", "Sakura Miko", "patreon"),
+        Triple("miko_art", "Miko Artworks", "fanbox"),
+        Triple("mikopuri", "Mikopuri Studio", "gumroad"),
+        Triple("miko_nsfw", "Miko NSFW Vault", "fantia"),
+        Triple("sakura_miko_archive", "Sakura Miko Archive", "patreon"),
+        Triple("miko.fan", "Miko Fan Club", "boosty"),
+        Triple("miko_draws", "Miko Draws", "subscribestar"),
+        Triple("hatsune_miko", "Hatsune Miko", "fanbox"),
+        Triple("mikomiko", "MikoMiko", "gumroad"),
+        Triple("miko_official", "Miko Official", "patreon"),
+    ).map { (user, name, service) ->
+        com.kemono.viewer.data.model.CreatorItem(service = service, user = user, name = name)
+    }
+
     @Before
     fun setUp() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -229,8 +245,39 @@ class ScreenshotTest {
         idle(4)
         val et = a.findViewById<android.widget.EditText>(R.id.etQuery)
         et?.setText("miko")
+        // Show the platform filter in use: "All" is default, so pick fanbox instead.
+        val group = a.findViewById<com.google.android.material.chip.ChipGroup>(R.id.groupPlatform)
+        val fanbox = (0 until group.childCount)
+            .map { group.getChildAt(it) as com.google.android.material.chip.Chip }
+            .firstOrNull { it.text == "fanbox" }
+        fanbox?.isChecked = true
         idle(4)
         shoot(a, "04_search")
+    }
+
+    /** Creators mode: the same screen with the author list instead of the grid. */
+    @Test
+    fun searchCreators() {
+        val a = Robolectric.buildActivity(MainActivity::class.java)
+            .setup().start().resume().visible().get()
+        idle(6)
+        chooseTab(a, R.id.nav_search)
+        idle(4)
+        a.findViewById<android.widget.EditText>(R.id.etQuery)?.setText("miko")
+        val frag = a.supportFragmentManager.fragments
+            .firstOrNull { it is com.kemono.viewer.ui.search.SearchFragment } ?: return
+        // Switch to creator mode without hitting the network, then feed demo rows in.
+        val field = com.kemono.viewer.ui.search.SearchFragment::class.java
+            .getDeclaredField("creatorAdapter").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val adapter = field.get(frag) as androidx.recyclerview.widget.ListAdapter<com.kemono.viewer.data.model.CreatorItem, *>
+        val recycler = a.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.recycler)
+        recycler.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(a)
+        recycler.adapter = adapter
+        a.findViewById<com.google.android.material.chip.Chip>(R.id.chipCreators)?.isChecked = true
+        adapter.submitList(demoCreators)
+        idle(4)
+        shoot(a, "10_creators")
     }
 
     @Test

@@ -105,4 +105,12 @@
     <string name="detail_tags">タグ</string>
     <string name="video_error">この動画を再生できません（%1$s）</string>
     <string name="video_open_external">別のアプリで開く</string>
+    <string name="search_mode_posts">投稿</string>
+    <string name="search_mode_creators">作者</string>
+    <string name="platform_all">すべて</string>
+    <string name="creator_service_posts">%1$s · %2$d 件</string>
+    <string name="search_empty_creators">一致する作者がいません</string>
+    <string name="random_post">ランダム投稿</string>
+    <string name="random_creator">ランダム作者</string>
+    <string name="random_failed">ランダム投稿が見つかりませんでした</string>
 </resources>

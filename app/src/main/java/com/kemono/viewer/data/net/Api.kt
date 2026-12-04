@@ -121,6 +121,55 @@ object Api {
         throw last ?: IllegalStateException("GET failed")
     }
 
+    @Volatile
+    private var bigClient: OkHttpClient? = null
+
+    private fun bigClient(): OkHttpClient = bigClient ?: synchronized(this) {
+        bigClient ?: buildClient().newBuilder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
+            .callTimeout(180, TimeUnit.SECONDS)
+            .build()
+            .also { bigClient = it }
+    }
+
+    /**
+     * GET for the few multi-megabyte payloads (`/api/v1/creators` is ~3.4 MB gzipped,
+     * 12 MB of JSON). The default 60 s call timeout is too tight for those on mobile.
+     */
+    fun getLarge(path: String, tries: Int = 3): String {
+        val url = if (path.startsWith("http")) path else BASE + path
+        var last: Exception? = null
+        repeat(tries) { attempt ->
+            try {
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", UA)
+                    .header("Accept", ACCEPT_API)
+                    .header("Accept-Language", "en-US,en;q=0.9")
+                    .header("Referer", "$BASE/")
+                    .header("Connection", "close")
+                    .build()
+                bigClient().newCall(req).execute().use { resp ->
+                    if (resp.code == 429) {
+                        lastError = "Rate limited by the server — slow down"
+                        throw RateLimitedException()
+                    }
+                    if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
+                    val body = resp.body?.string() ?: throw IllegalStateException("empty body")
+                    lastError = ""
+                    return body
+                }
+            } catch (e: Exception) {
+                last = e
+                lastError = describe(e)
+                Log.w(TAG, "GET-LARGE $url attempt $attempt failed: ${e.message}")
+                if (attempt < tries - 1) Thread.sleep(1_500L * (attempt + 1))
+            }
+        }
+        throw last ?: IllegalStateException("GET failed")
+    }
+
     /** The API answered 429; retried with a long backoff instead of a short one. */
     private class RateLimitedException : IllegalStateException("HTTP 429")
 
