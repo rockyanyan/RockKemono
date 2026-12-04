@@ -105,6 +105,9 @@ used to publish.
 
 # Exercises the live kemono.cr API; self-skips when the host is unreachable
 ./gradlew :app:testDebugUnitTest --tests "com.kemono.viewer.ApiIntegrationTest"
+
+# Pure URL rules: thumbnail host, thumbFor() derivation (offline, instant)
+./gradlew :app:testDebugUnitTest --tests "com.kemono.viewer.MediaUrlTest"
 ```
 
 `ApiIntegrationTest` covers list parsing, tags, search, tag pages, post detail, creator pages,
@@ -116,7 +119,13 @@ download URL is absolute.
 elsewhere, that Search really builds the mode switch plus one platform chip per service, that
 `CreatorActivity` is declared in the manifest, and that back on Home opens the quit dialog
 instead of finishing silently.
-29 tests in total (10 live API, 11 screenshot, 8 smoke).
+
+`MediaUrlTest` pins the media URL rules: thumbnails must use `img.kemono.cr` and never the
+origin, and `Api.thumbFor()` must derive the thumbnail from a URL on any of the four CDN nodes
+while dropping the `?f=` query and returning `""` for foreign hosts. Those are the rules whose
+absence made every image blank.
+
+33 tests in total (10 live API, 4 URL, 11 screenshot, 8 smoke).
 
 ---
 
@@ -177,13 +186,22 @@ offset in the feed.
 ### Media URLs
 
 The detail endpoint reports a `server` per attachment (`https://n3.kemono.cr` and friends),
-so file URLs are built as `{server}/data{path}` rather than following the redirect chain from
-`kemono.cr/data/...`. Thumbnails use `https://kemono.cr/thumbnail/data{path}`, which redirects
-to `img.kemono.cr`.
+so file URLs are built as `{server}/data{path}?f={name}` rather than following the redirect
+chain from `kemono.cr/data/...`. The `f` parameter is what the site's own front end appends,
+and it is what keeps the original file name on download.
 
-Note that some networks block the `n1..n4` CDN nodes outright while leaving `img.kemono.cr`
-reachable. In that situation thumbnails and browsing work but full-size downloads time out —
-that is a network restriction, not an app failure, and the error surfaced in the UI says so.
+Thumbnails go to **`https://img.kemono.cr/thumbnail/data{path}`**, which is exactly what the
+site hard-codes (`Ao = "//img.kemono.cr"` in its bundle). Routing them through
+`kemono.cr/thumbnail/...` instead looks equivalent — it 302s to the same host — but the origin
+sits behind ddos-guard, which lets a browser user agent through and hangs an OkHttp one until
+the read timeout. That single difference is why covers and gallery cells stayed blank.
+
+`Api.thumbFor(fullSizeUrl)` derives the thumbnail for any `n1..n4` URL, so the gallery grid and
+the fullscreen viewer request the small image first and only then try the original. Some
+networks block the `n1..n4` CDN nodes outright while leaving `img.kemono.cr` reachable; in that
+situation browsing, covers, the gallery and search all work, full-size images degrade to their
+thumbnails, and downloads fail with a message naming the host — a network restriction, not an
+app failure.
 
 ### Post identity
 
