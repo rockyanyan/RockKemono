@@ -7,10 +7,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Simple scroll-to-load-more controller. Loads run on IO (OkHttp is blocking). */
+/**
+ * Scroll-to-load-more controller. Loads run on IO (OkHttp is blocking).
+ *
+ * The scope must be the *view* lifecycle scope: a page that lands after the
+ * fragment view was destroyed used to reach the adapter and crash, which is
+ * what made tab switching occasionally fatal.
+ */
 class PagedController(
     private val scope: CoroutineScope,
     private val recycler: RecyclerView,
@@ -37,6 +44,14 @@ class PagedController(
         recycler.addOnScrollListener(listener)
     }
 
+    /** Stop loading and unhook from the RecyclerView. Safe to call twice. */
+    fun detach() {
+        job?.cancel()
+        job = null
+        loading = false
+        runCatching { recycler.removeOnScrollListener(listener) }
+    }
+
     fun reset() {
         job?.cancel()
         page = 0
@@ -53,6 +68,9 @@ class PagedController(
             val result = withContext(Dispatchers.IO) {
                 runCatching { load(page + 1) }
             }
+            // The view may be gone by now (tab switch / back press); never touch
+            // the adapter in that case.
+            if (!scope.isActive) { loading = false; return@launch }
             result.getOrNull()?.let { r ->
                 page = r.page
                 hasMore = r.hasMore && r.items.isNotEmpty()

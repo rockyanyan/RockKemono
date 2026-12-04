@@ -25,9 +25,9 @@ no analytics.
 | :-----: | :-------: | :------: |
 | ![History](docs/screenshots/07_history.png) | ![Downloads](docs/screenshots/08_downloads.png) | ![Settings](docs/screenshots/09_settings.png) |
 
-| Creator search |
-| :------------: |
-| ![Creators](docs/screenshots/10_creators.png) |
+| Creator search | Quit confirmation |
+| :------------: | :--------------: |
+| ![Creators](docs/screenshots/10_creators.png) | ![Exit](docs/screenshots/11_exit.png) |
 
 These are not mock-ups: the tests in `ScreenshotTest` inflate the real layouts, run the real
 activities, and draw the live view tree to PNG. Only remote cover images are replaced with
@@ -63,6 +63,7 @@ locally generated gradients, because the test JVM has no network.
   (SAF tree or an absolute path).
 
 **Adapt**
+- Back navigates drawer → Home → quit, and quitting always asks for confirmation first.
 - English, 简体中文 and 日本語, following the system or pinned in Settings.
 - Optional pinned IP for networks where the site's DNS is poisoned; system DNS and VPN work
   by default.
@@ -112,12 +113,31 @@ ceiling. It asserts that a post's identity really is the `service/user/id` tripl
 download URL is absolute.
 
 `UiSmokeTest` checks the drawer wiring, that the random actions exist on Home and disappear
-elsewhere, and that Search really builds the mode switch plus one platform chip per service.
-25 tests in total (10 live API, 10 screenshot, 5 smoke).
+elsewhere, that Search really builds the mode switch plus one platform chip per service, that
+`CreatorActivity` is declared in the manifest, and that back on Home opens the quit dialog
+instead of finishing silently.
+27 tests in total (10 live API, 11 screenshot, 8 smoke).
 
 ---
 
 ## How it works
+
+### Lifecycle safety
+
+Every screen loads from the network, so a result can arrive after the user has already left.
+The rules the code follows:
+
+- Paged lists run on `viewLifecycleOwner.lifecycleScope` and the scroll listener is detached in
+  `onDestroyView`; the adapter is nulled there too. A page that lands late is dropped instead of
+  touching a dead view tree.
+- `SearchFragment`, `HomeFragment`, `ExploreFragment`, `SavedFragment`, `HistoryFragment` and
+  `DownloadFragment` keep their binding in a nullable `_b` and re-check it after every suspend
+  point.
+- `DetailActivity` and `SettingsActivity` cancel their job in `onDestroy` and bail out when
+  `isFinishing || isDestroyed`.
+- Tab switches use `commitAllowingStateLoss` behind an `isStateSaved` guard.
+- Starting the download foreground service is wrapped in `runCatching`, because Android 12+
+  rejects background starts — that used to be a crash, now it is a toast.
 
 ### Data layer
 

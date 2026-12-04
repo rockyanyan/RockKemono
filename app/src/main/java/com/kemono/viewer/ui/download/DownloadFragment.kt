@@ -6,10 +6,6 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageButton
-import android.widget.ImageView
-import android.widget.ProgressBar
-import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.fragment.app.Fragment
@@ -27,30 +23,32 @@ import com.kemono.viewer.databinding.ItemDownloadBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Download manager: progress, cancel/retry, and opening finished files. */
 class DownloadFragment : Fragment() {
-    private lateinit var b: FragmentDownloadBinding
-    private lateinit var adapter: DownloadAdapter
+    private var _b: FragmentDownloadBinding? = null
+    private var adapter: DownloadAdapter? = null
     private var pollJob: Job? = null
 
     override fun onCreateView(i: LayoutInflater, c: ViewGroup?, s: Bundle?): View {
-        b = FragmentDownloadBinding.inflate(i, c, false)
-        return b.root
+        val bind = FragmentDownloadBinding.inflate(i, c, false)
+        _b = bind
+        return bind.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        adapter = DownloadAdapter(
-            onAction = { task -> handleAction(task) }
-        )
-        b.recycler.layoutManager = LinearLayoutManager(requireContext())
-        b.recycler.adapter = adapter
-        b.btnRetryAll.setOnClickListener {
-            DownloadService.retryAll(requireContext())
-            Toast.makeText(requireContext(), R.string.download_started, Toast.LENGTH_SHORT).show()
+        val bind = _b ?: return
+        adapter = DownloadAdapter { task -> handleAction(task) }
+        bind.recycler.layoutManager = LinearLayoutManager(requireContext())
+        bind.recycler.adapter = adapter
+        bind.btnRetryAll.setOnClickListener {
+            val ctx = context ?: return@setOnClickListener
+            DownloadService.retryAll(ctx)
+            Toast.makeText(ctx, R.string.download_started, Toast.LENGTH_SHORT).show()
         }
         refresh()
     }
@@ -63,14 +61,27 @@ class DownloadFragment : Fragment() {
 
     override fun onPause() {
         super.onPause()
+        stopPolling()
+    }
+
+    override fun onDestroyView() {
+        stopPolling()
+        _b?.recycler?.adapter = null
+        adapter = null
+        _b = null
+        super.onDestroyView()
+    }
+
+    private fun stopPolling() {
         pollJob?.cancel()
         pollJob = null
     }
 
     private fun startPolling() {
-        pollJob?.cancel()
-        pollJob = lifecycleScope.launch {
-            while (true) {
+        stopPolling()
+        // View scope: the loop dies with the view instead of leaking the fragment.
+        pollJob = viewLifecycleOwner.lifecycleScope.launch {
+            while (isActive) {
                 delay(1000L)
                 refresh()
             }
@@ -78,21 +89,26 @@ class DownloadFragment : Fragment() {
     }
 
     private fun refresh() {
-        lifecycleScope.launch {
+        val ad = adapter ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
             val list = withContext(Dispatchers.IO) { DownloadStore.all() }
-            adapter.submitList(list)
-            b.empty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
-            val active = list.count { it.status == DownloadTask.STATUS_RUNNING || it.status == DownloadTask.STATUS_PENDING }
-            b.tvCount.text = getString(R.string.download_count, list.size, active)
+            val bind = _b ?: return@launch
+            ad.submitList(list)
+            bind.empty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+            val active = list.count {
+                it.status == DownloadTask.STATUS_RUNNING || it.status == DownloadTask.STATUS_PENDING
+            }
+            bind.tvCount.text = getString(R.string.download_count, list.size, active)
         }
     }
 
     private fun handleAction(task: DownloadTask) {
+        val ctx = context ?: return
         when (task.status) {
-            DownloadTask.STATUS_PENDING, DownloadTask.STATUS_RUNNING -> DownloadService.cancel(requireContext(), task.id)
+            DownloadTask.STATUS_PENDING, DownloadTask.STATUS_RUNNING -> DownloadService.cancel(ctx, task.id)
             DownloadTask.STATUS_DONE -> openFile(task)
             else -> {
-                DownloadService.cancel(requireContext(), task.id)
+                DownloadService.cancel(ctx, task.id)
                 DownloadStore.remove(task.id)
                 refresh()
             }
@@ -100,23 +116,28 @@ class DownloadFragment : Fragment() {
     }
 
     private fun openFile(task: DownloadTask) {
+        val ctx = context ?: return
         val path = task.filePath
         if (path.isBlank()) {
-            Toast.makeText(requireContext(), R.string.download_failed, Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, R.string.download_failed, Toast.LENGTH_SHORT).show()
             return
         }
         runCatching {
             val uri: Uri = when {
                 path.startsWith("content://") -> Uri.parse(path)
                 !File(path).exists() -> {
-                    Toast.makeText(requireContext(), R.string.download_failed, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, R.string.download_failed, Toast.LENGTH_SHORT).show()
                     return
                 }
                 path.contains("/external_files/") || path.contains("/files/") -> {
                     val rel = path.substringAfter("files/")
-                    FileProvider.getUriForFile(requireContext(), "${requireContext().packageName}.fileprovider", File(requireContext().getExternalFilesDir(null), rel))
+                    FileProvider.getUriForFile(
+                        ctx,
+                        "${ctx.packageName}.fileprovider",
+                        File(ctx.getExternalFilesDir(null), rel),
+                    )
                 }
-                else -> FileProvider.getUriForFile(requireContext(), "${requireContext().packageName}.fileprovider", File(path))
+                else -> FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", File(path))
             }
             val mime = task.mime.ifEmpty { "application/octet-stream" }
             val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -125,7 +146,7 @@ class DownloadFragment : Fragment() {
             }
             startActivity(intent)
         }.onFailure {
-            Toast.makeText(requireContext(), R.string.open_url_failed, Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, R.string.open_url_failed, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -138,7 +159,8 @@ class DownloadFragment : Fragment() {
         class Diff : DiffUtil.ItemCallback<DownloadTask>() {
             override fun areItemsTheSame(a: DownloadTask, b: DownloadTask) = a.id == b.id
             override fun areContentsTheSame(a: DownloadTask, b: DownloadTask) =
-                a.status == b.status && a.doneBytes == b.doneBytes && a.totalBytes == b.totalBytes && a.error == b.error
+                a.status == b.status && a.doneBytes == b.doneBytes &&
+                    a.totalBytes == b.totalBytes && a.error == b.error
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -162,7 +184,8 @@ class DownloadFragment : Fragment() {
                     (ctx.getString(R.string.downloading) + pct) to R.drawable.ic_download
                 }
                 DownloadTask.STATUS_DONE -> ctx.getString(R.string.download_done) to R.drawable.ic_check
-                DownloadTask.STATUS_FAILED -> (t.error.ifEmpty { ctx.getString(R.string.download_failed) }) to R.drawable.ic_broken_image
+                DownloadTask.STATUS_FAILED ->
+                    (t.error.ifEmpty { ctx.getString(R.string.download_failed) }) to R.drawable.ic_broken_image
                 else -> ctx.getString(R.string.download_failed) to R.drawable.ic_broken_image
             }
             b.tvStatus.text = statusText

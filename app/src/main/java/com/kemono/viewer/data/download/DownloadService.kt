@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -352,9 +353,17 @@ class DownloadService : Service() {
             start(ctx, i)
         }
 
-        private fun start(ctx: Context, i: Intent) {
+        /**
+         * Starting a foreground service from the background throws on Android 12+.
+         * Never let that escape: a failed enqueue must not take the UI down.
+         */
+        private fun start(ctx: Context, i: Intent): Boolean = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i)
             else ctx.startService(i)
-        }
+        }.onFailure {
+            runCatching {
+                Toast.makeText(ctx, R.string.download_service_blocked, Toast.LENGTH_LONG).show()
+            }
+        }.isSuccess
     }
 }

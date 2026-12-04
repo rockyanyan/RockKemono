@@ -97,4 +97,51 @@ class UiSmokeTest {
         val group = activity.findViewById<com.google.android.material.chip.ChipGroup>(R.id.groupPlatform)
         assert(group.childCount == com.kemono.viewer.data.Repository.SERVICES.size + 1)
     }
+
+    /**
+     * Back on the home tab must ask before quitting instead of finishing silently.
+     * Regression guard for the "app disappears when I press back" complaint.
+     */
+    @Test
+    fun backOnHomeShowsExitConfirmation() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java)
+            .setup().start().resume().visible().get()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        activity.onBackPressedDispatcher.onBackPressed()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assert(dialog != null && dialog.isShowing) { "exit dialog must be visible" }
+        assert(!activity.isFinishing) { "activity must stay alive until confirmed" }
+    }
+
+    /** Pressing back on a non-home tab returns home first, without a dialog. */
+    @Test
+    fun backOnOtherTabReturnsHomeFirst() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java)
+            .setup().start().resume().visible().get()
+        shadowOf(Looper.getMainLooper()).idle()
+        activity.onNavigationItemSelected(
+            activity.findViewById<com.google.android.material.navigation.NavigationView>(R.id.nav_view)
+                .menu.findItem(R.id.nav_downloads)
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        activity.onBackPressedDispatcher.onBackPressed()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assert(activity.supportFragmentManager.fragments.any { it is com.kemono.viewer.ui.home.HomeFragment })
+        assert(!activity.isFinishing)
+    }
+
+    /** CreatorActivity must be declared in the manifest, or tapping a creator crashes. */
+    @Test
+    fun creatorActivityIsDeclared() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val intent = android.content.Intent(ctx, com.kemono.viewer.ui.creator.CreatorActivity::class.java)
+        assert(ctx.packageManager.resolveActivity(intent, 0) != null) {
+            "CreatorActivity is missing from AndroidManifest.xml"
+        }
+    }
 }

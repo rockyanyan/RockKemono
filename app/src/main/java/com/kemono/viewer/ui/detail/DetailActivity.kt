@@ -33,6 +33,13 @@ class DetailActivity : AppCompatActivity() {
     private var service = ""
     private var user = ""
     private var postId = ""
+    private var job: kotlinx.coroutines.Job? = null
+
+    override fun onDestroy() {
+        job?.cancel()
+        job = null
+        super.onDestroy()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,11 +57,13 @@ class DetailActivity : AppCompatActivity() {
             finish(); return
         }
 
-        lifecycleScope.launch {
+        job = lifecycleScope.launch {
             b.progress.visibility = View.VISIBLE
             val result = withContext(Dispatchers.IO) {
                 runCatching { Repository.detail(service, user, postId) }
             }
+            // Backed out while the request was in flight: the view tree is gone.
+            if (isFinishing || isDestroyed) return@launch
             b.progress.visibility = View.GONE
             val detail = result.getOrNull()
             if (detail == null) {

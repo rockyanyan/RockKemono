@@ -4,12 +4,9 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
@@ -18,93 +15,92 @@ import com.kemono.viewer.data.Repository
 import com.kemono.viewer.data.net.Api
 import com.kemono.viewer.databinding.FragmentExploreBinding
 import com.kemono.viewer.ui.list.TaggedListActivity
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-/** Tag cloud built from `/api/v1/posts/tags`, ordered by post count. */
+/** Tag cloud built from the live tag index. */
 class ExploreFragment : Fragment() {
-    private lateinit var b: FragmentExploreBinding
+    private var _b: FragmentExploreBinding? = null
+    private val b get() = _b
+    private var tagAdapter: TagAdapter? = null
 
     override fun onCreateView(i: LayoutInflater, c: ViewGroup?, s: Bundle?): View {
-        b = FragmentExploreBinding.inflate(i, c, false)
-        return b.root
+        val bind = FragmentExploreBinding.inflate(i, c, false)
+        _b = bind
+        return bind.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        b.recycler.layoutManager = GridLayoutManager(requireContext(), 1)
-        b.refresh.setColorSchemeResources(R.color.accent_red, R.color.accent)
-        b.refresh.setOnRefreshListener { load() }
+        val bind = _b ?: return
+        bind.recycler.layoutManager = LinearLayoutManager(requireContext())
+        tagAdapter = TagAdapter(emptyList()) { tag ->
+            TaggedListActivity.open(requireContext(), tag, tag)
+        }
+        bind.recycler.adapter = tagAdapter
+        bind.refresh.setOnRefreshListener { load() }
         load()
     }
 
+    override fun onDestroyView() {
+        _b?.recycler?.adapter = null
+        tagAdapter = null
+        _b = null
+        super.onDestroyView()
+    }
+
     private fun load() {
-        lifecycleScope.launch {
-            b.refresh.isRefreshing = true
-            val result = withContext(Dispatchers.IO) {
-                runCatching { Repository.tags() }
-            }
-            b.refresh.isRefreshing = false
-            val tags = result.getOrNull()
-            if (tags.isNullOrEmpty()) {
-                val reason = Api.lastError.ifEmpty {
-                    result.exceptionOrNull()?.message ?: getString(R.string.error_network)
-                }
-                Toast.makeText(requireContext(), getString(R.string.error_with_reason, reason), Toast.LENGTH_LONG).show()
+        val bind = _b ?: return
+        bind.refresh.isRefreshing = true
+        bind.empty.visibility = View.GONE
+        viewLifecycleOwner.lifecycleScope.launch {
+            val tags = runCatching { Repository.tags() }.getOrNull()
+            val cur = _b ?: return@launch
+            cur.refresh.isRefreshing = false
+            if (tags == null) {
+                cur.empty.text = getString(R.string.error_with_reason, Api.lastError.ifEmpty { "Failed" })
+                cur.empty.visibility = View.VISIBLE
                 return@launch
             }
-            b.recycler.adapter = TagAdapter(tags) { tag ->
-                TaggedListActivity.open(requireContext(), tag, tag)
-            }
+            tagAdapter?.submit(tags)
+            cur.empty.visibility = if (tags.isEmpty()) View.VISIBLE else View.GONE
         }
     }
 
-    /** One section: a "TAGS" header plus a wrapping chip group. */
+    /** Public so tests can inject a fixed tag list without network access. */
     class TagAdapter(
-        private val tags: List<Pair<String, Int>>,
+        private var tags: List<Pair<String, Int>>,
         private val onClick: (String) -> Unit,
     ) : RecyclerView.Adapter<TagAdapter.VH>() {
 
-        class VH(val root: LinearLayout, val header: TextView, val group: ChipGroup) :
-            RecyclerView.ViewHolder(root)
+        class VH(val chips: ChipGroup) : RecyclerView.ViewHolder(chips)
 
-        override fun onCreateViewHolder(p: ViewGroup, t: Int): VH {
-            val ll = LinearLayout(p.context).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = RecyclerView.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                )
-                setPadding(0, 0, 0, 24)
-            }
-            val header = TextView(p.context).apply {
-                textSize = 13f
-                setTextColor(p.context.getColor(R.color.text_muted))
-                setPadding(32, 32, 32, 12)
-            }
-            val group = ChipGroup(p.context).apply {
-                isSingleLine = false
-                setPadding(24, 0, 24, 0)
-            }
-            ll.addView(header)
-            ll.addView(group)
-            return VH(ll, header, group)
+        fun submit(list: List<Pair<String, Int>>) {
+            tags = list
+            notifyDataSetChanged()
         }
 
-        override fun onBindViewHolder(h: VH, pos: Int) {
-            h.header.text = h.root.context.getString(R.string.explore_tags)
-            h.group.removeAllViews()
-            tags.forEach { (tag, count) ->
-                val chip = Chip(h.root.context).apply {
-                    text = if (count > 0) "$tag · $count" else tag
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val group = ChipGroup(parent.context).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
+                setPadding(0, 8, 0, 8)
+            }
+            return VH(group)
+        }
+
+        override fun getItemCount(): Int = 1
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            holder.chips.removeAllViews()
+            for ((tag, count) in tags) {
+                val chip = Chip(holder.chips.context).apply {
+                    text = if (count > 0) "$tag \u00b7 $count" else tag
                     isClickable = true
-                    isCheckable = false
                     setOnClickListener { onClick(tag) }
                 }
-                h.group.addView(chip)
+                holder.chips.addView(chip)
             }
         }
-
-        override fun getItemCount() = 1
     }
 }

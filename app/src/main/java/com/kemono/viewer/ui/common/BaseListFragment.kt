@@ -15,26 +15,32 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import coil.load
 import com.kemono.viewer.R
-import com.kemono.viewer.data.net.Api
+import com.kemono.viewer.data.Settings
 import com.kemono.viewer.data.model.PagedPosts
 import com.kemono.viewer.data.model.PostCard
+import com.kemono.viewer.data.net.Api
 import com.kemono.viewer.data.store.FavoriteStore
 import com.kemono.viewer.ui.adapter.PostAdapter
 
-/** Base fragment for a paged gallery grid. Subclasses can supply a custom layout
- *  (e.g. one with a collapsing banner) as long as it contains the standard ids. */
+/**
+ * Base fragment for a paged gallery grid. Subclasses can supply a custom layout
+ * (e.g. one with a collapsing banner) as long as it contains the standard ids.
+ *
+ * Every callback is guarded against a destroyed view: switching drawer tabs while
+ * a page was still in flight used to touch a dead adapter and crash.
+ */
 abstract class BaseListFragment : Fragment() {
     protected open fun layoutRes(): Int = R.layout.fragment_grid_list
-    protected open fun columns(): Int = 2
+    protected open fun columns(): Int = Settings.gridColumns
 
-    private lateinit var refresh: SwipeRefreshLayout
-    private lateinit var recycler: RecyclerView
-    private lateinit var progress: ProgressBar
-    private lateinit var empty: TextView
+    private var refresh: SwipeRefreshLayout? = null
+    private var recycler: RecyclerView? = null
+    private var progress: ProgressBar? = null
+    private var empty: TextView? = null
     private var bannerCover: ImageView? = null
     private var bannerTitle: TextView? = null
     private var bannerButton: View? = null
-    private lateinit var adapter: PostAdapter
+    private var adapter: PostAdapter? = null
     private var controller: PagedController? = null
     private val items = mutableListOf<PostCard>()
     private var bannerLoaded = false
@@ -53,9 +59,10 @@ abstract class BaseListFragment : Fragment() {
     }
 
     protected fun showBanner(card: PostCard) {
+        val cover = bannerCover ?: return
         // The brand art doubles as placeholder/fallback, so a post without a cover
         // still leaves a finished-looking header instead of an empty dark block.
-        bannerCover?.load(card.cover.ifBlank { null }) {
+        cover.load(card.cover.ifBlank { null }) {
             crossfade(true)
             placeholder(R.drawable.brand_banner)
             error(R.drawable.brand_banner)
@@ -77,29 +84,33 @@ abstract class BaseListFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        val cols = columns()
+        val rv = recycler ?: return
+        val cols = columns().coerceIn(1, 4)
         adapter = PostAdapter(
             onClick = { openDetail(it) },
             onFav = { card, add ->
                 if (add) {
                     FavoriteStore.toggle(card)
-                    Toast.makeText(requireContext(), R.string.saved, Toast.LENGTH_SHORT).show()
+                    toast(R.string.saved)
                 } else {
                     FavoriteStore.remove(card.key)
                 }
             },
             isFav = { FavoriteStore.contains(it) },
         )
-        recycler.layoutManager = GridLayoutManager(requireContext(), cols)
-        recycler.adapter = adapter
-        refresh.setColorSchemeResources(R.color.accent_red, R.color.accent)
-        refresh.setOnRefreshListener {
+        rv.layoutManager = GridLayoutManager(requireContext(), cols)
+        rv.adapter = adapter
+        refresh?.setColorSchemeResources(R.color.accent_red, R.color.accent)
+        refresh?.setOnRefreshListener {
             bannerLoaded = false
             onRefresh()
             controller?.reset()
         }
         controller = PagedController(
-            scope = lifecycleScope, recycler = recycler, columns = cols,
+            // View scope: cancelled automatically once the view is destroyed.
+            scope = viewLifecycleOwner.lifecycleScope,
+            recycler = rv,
+            columns = cols,
             load = { fetch(it) },
             onResult = { result -> handleResult(result) },
             onError = { msg -> showError(msg) },
@@ -107,32 +118,57 @@ abstract class BaseListFragment : Fragment() {
         controller?.reset()
     }
 
+    override fun onDestroyView() {
+        controller?.detach()
+        controller = null
+        recycler?.adapter = null
+        adapter = null
+        refresh = null
+        recycler = null
+        progress = null
+        empty = null
+        bannerCover = null
+        bannerTitle = null
+        bannerButton = null
+        super.onDestroyView()
+    }
+
+    private fun toast(res: Int) {
+        if (!isAdded) return
+        Toast.makeText(requireContext(), res, Toast.LENGTH_SHORT).show()
+    }
+
     private fun showError(msg: String) {
+        if (!isAdded) return
         val reason = Api.lastError.ifEmpty { msg }
-        refresh.isRefreshing = false
-        progress.visibility = View.GONE
+        refresh?.isRefreshing = false
+        progress?.visibility = View.GONE
+        val emptyView = empty ?: return
         if (items.isEmpty()) {
-            empty.text = getString(R.string.error_with_reason, reason)
-            empty.visibility = View.VISIBLE
+            emptyView.text = getString(R.string.error_with_reason, reason)
+            emptyView.visibility = View.VISIBLE
         } else {
             Toast.makeText(requireContext(), getString(R.string.error_with_reason, reason), Toast.LENGTH_LONG).show()
         }
     }
 
     private fun handleResult(result: PagedPosts?) {
-        refresh.isRefreshing = false
-        progress.visibility = View.GONE
+        val rv = recycler ?: return
+        val ad = adapter ?: return
+        refresh?.isRefreshing = false
+        progress?.visibility = View.GONE
         if (result == null) return
-        empty.visibility = View.GONE
+        empty?.visibility = View.GONE
         if (result.page <= 1) items.clear()
         items.addAll(result.items.filter { n -> items.none { it.key == n.key } })
-        adapter.submitList(items.toList())
-        if (result.page <= 1) recycler.scrollToPosition(0)
-        empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+        ad.submitList(items.toList())
+        if (result.page <= 1) rv.scrollToPosition(0)
+        empty?.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         loadBanner()
     }
 
     open fun openDetail(card: PostCard) {
-        com.kemono.viewer.ui.detail.DetailActivity.open(requireContext(), card)
+        val ctx = context ?: return
+        com.kemono.viewer.ui.detail.DetailActivity.open(ctx, card)
     }
 }

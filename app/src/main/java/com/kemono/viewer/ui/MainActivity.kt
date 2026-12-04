@@ -4,10 +4,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
-import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.ActionBarDrawerToggle
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.Toolbar
 import androidx.core.view.GravityCompat
 import androidx.fragment.app.Fragment
 import com.kemono.viewer.R
@@ -26,6 +25,7 @@ import com.google.android.material.navigation.NavigationView
 class MainActivity : AppCompatActivity(), NavigationView.OnNavigationItemSelectedListener {
     private lateinit var b: ActivityMainBinding
     private var currentNavId: Int = R.id.nav_home
+    private var exitDialog: androidx.appcompat.app.AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,11 +42,48 @@ class MainActivity : AppCompatActivity(), NavigationView.OnNavigationItemSelecte
         b.navView.setNavigationItemSelectedListener(this)
 
         if (savedInstanceState == null) {
-            selectFragment(R.id.nav_home)
+            showFragment(R.id.nav_home)
         } else {
             currentNavId = savedInstanceState.getInt("navId", R.id.nav_home)
             b.navView.setCheckedItem(currentNavId)
+            applyTitle(currentNavId)
         }
+        installBackHandler()
+    }
+
+    /**
+     * Back closes the drawer, then returns to Home, then asks before quitting.
+     * Registered through the dispatcher so it also works on API 33+.
+     */
+    private fun installBackHandler() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (b.drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                    b.drawerLayout.closeDrawer(GravityCompat.START)
+                    return
+                }
+                if (currentNavId != R.id.nav_home) {
+                    showFragment(R.id.nav_home)
+                    return
+                }
+                confirmExit()
+            }
+        })
+    }
+
+    /** Quit confirmation. Kept as a field so a double back press cannot stack dialogs. */
+    private fun confirmExit() {
+        if (exitDialog?.isShowing == true) return
+        exitDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.confirm_exit_title)
+            .setMessage(R.string.confirm_exit_message)
+            .setPositiveButton(R.string.action_exit) { _, _ ->
+                exitDialog = null
+                finishAndRemoveTask()
+            }
+            .setNegativeButton(R.string.action_stay) { _, _ -> exitDialog = null }
+            .setOnCancelListener { exitDialog = null }
+            .show()
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -56,8 +93,9 @@ class MainActivity : AppCompatActivity(), NavigationView.OnNavigationItemSelecte
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         // Random actions only make sense on the home feed.
-        menu.findItem(R.id.nav_random_post).isVisible = currentNavId == R.id.nav_home
-        menu.findItem(R.id.nav_random_creator).isVisible = currentNavId == R.id.nav_home
+        val onHome = currentNavId == R.id.nav_home
+        menu.findItem(R.id.nav_random_post)?.isVisible = onHome
+        menu.findItem(R.id.nav_random_creator)?.isVisible = onHome
         return super.onPrepareOptionsMenu(menu)
     }
 
@@ -81,21 +119,32 @@ class MainActivity : AppCompatActivity(), NavigationView.OnNavigationItemSelecte
         super.onSaveInstanceState(outState)
     }
 
-    private fun selectFragment(itemId: Int) {
-        val fragment: Fragment = when (itemId) {
-            R.id.nav_explore -> ExploreFragment()
-            R.id.nav_search -> SearchFragment()
-            R.id.nav_saved -> SavedFragment()
-            R.id.nav_history -> HistoryFragment()
-            R.id.nav_downloads -> DownloadFragment()
-            else -> HomeFragment()
-        }
+    private fun newFragment(itemId: Int): Fragment = when (itemId) {
+        R.id.nav_explore -> ExploreFragment()
+        R.id.nav_search -> SearchFragment()
+        R.id.nav_saved -> SavedFragment()
+        R.id.nav_history -> HistoryFragment()
+        R.id.nav_downloads -> DownloadFragment()
+        else -> HomeFragment()
+    }
+
+    /**
+     * Swap the visible tab. [commitAllowingStateLoss] avoids the classic
+     * "Can not perform this action after onSaveInstanceState" crash when a tap
+     * lands while the activity is being recreated.
+     */
+    private fun showFragment(itemId: Int) {
+        if (supportFragmentManager.isStateSaved) return
         supportFragmentManager.beginTransaction()
-            .replace(R.id.fcv_main, fragment)
-            .commit()
+            .replace(R.id.fcv_main, newFragment(itemId))
+            .commitAllowingStateLoss()
         currentNavId = itemId
         b.navView.setCheckedItem(itemId)
         invalidateOptionsMenu()
+        applyTitle(itemId)
+    }
+
+    private fun applyTitle(itemId: Int) {
         title = when (itemId) {
             R.id.nav_explore -> getString(R.string.tab_explore)
             R.id.nav_search -> getString(R.string.tab_search)
@@ -109,27 +158,9 @@ class MainActivity : AppCompatActivity(), NavigationView.OnNavigationItemSelecte
     override fun onNavigationItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.nav_settings -> startActivity(Intent(this, SettingsActivity::class.java))
-            else -> selectFragment(item.itemId)
+            else -> showFragment(item.itemId)
         }
         b.drawerLayout.closeDrawer(GravityCompat.START)
         return true
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (b.drawerLayout.isDrawerOpen(GravityCompat.START)) {
-            b.drawerLayout.closeDrawer(GravityCompat.START)
-            return
-        }
-        if (currentNavId != R.id.nav_home) {
-            selectFragment(R.id.nav_home)
-            return
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.confirm_exit_title)
-            .setMessage(R.string.confirm_exit_message)
-            .setPositiveButton(R.string.action_exit) { _, _ -> super.onBackPressed() }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
     }
 }

@@ -198,6 +198,7 @@ class SettingsActivity : AppCompatActivity() {
                     Triple(version, body, apk)
                 }
             }
+            if (isFinishing || isDestroyed) return@launch
             b.btnCheckUpdate.isEnabled = true
             b.btnCheckUpdate.text = getString(R.string.settings_check_update)
             result.onSuccess { (version, body, apk) ->
@@ -244,6 +245,7 @@ class SettingsActivity : AppCompatActivity() {
         b.btnTest.text = getString(R.string.loading)
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { Repository.latest(1) } }
+            if (isFinishing || isDestroyed) return@launch
             b.btnTest.isEnabled = true
             b.btnTest.text = getString(R.string.settings_test_network)
             result.onSuccess { page ->

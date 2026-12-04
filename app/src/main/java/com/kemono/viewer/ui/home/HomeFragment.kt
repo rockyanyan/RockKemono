@@ -16,16 +16,26 @@ class HomeFragment : BaseListFragment() {
     override fun layoutRes(): Int = R.layout.fragment_home
     override suspend fun fetch(page: Int): PagedPosts = Repository.latest(page)
 
+    private var randomRequested = false
+
     override fun loadBanner() {
         // Show the first list item immediately as a placeholder.
         super.loadBanner()
-        // Then replace it with a random gallery fetched in the background.
+        // Then replace it with a random gallery — once per refresh, not once per page,
+        // otherwise every scroll would fire another pair of API calls.
+        if (randomRequested) return
+        randomRequested = true
         viewLifecycleOwner.lifecycleScope.launch {
             val random = withContext(Dispatchers.IO) {
                 runCatching { Repository.randomCoveredPost() }.getOrNull()
             }
             if (isAdded && random != null) showBanner(random)
         }
+    }
+
+    override fun onRefresh() {
+        // A pull-to-refresh should roll a new recommendation.
+        randomRequested = false
     }
 
     /** Called from the toolbar menu: jump straight to a random post. */

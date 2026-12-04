@@ -212,7 +212,8 @@ class ScreenshotTest {
     /** Feed the Explore tag cloud with fixed data (the real screen calls the API). */
     private fun injectExploreContent(activity: MainActivity) {
         val frag = activity.supportFragmentManager.fragments.firstOrNull { it is ExploreFragment } ?: return
-        val bField = ExploreFragment::class.java.getDeclaredField("b").apply { isAccessible = true }
+        // The fragment keeps its binding in _b and nulls it in onDestroyView.
+        val bField = ExploreFragment::class.java.getDeclaredField("_b").apply { isAccessible = true }
         val binding = bField.get(frag) as com.kemono.viewer.databinding.FragmentExploreBinding
         val tags = listOf(
             "nsfw" to 374924, "wip" to 199341, "commission" to 132807,
@@ -412,5 +413,36 @@ class ScreenshotTest {
         val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         idle(8)
         shoot(a, "09_settings")
+    }
+
+    /** Quit confirmation dialog, shown when back is pressed on the home tab. */
+    @Test
+    fun exitDialog() {
+        val a = Robolectric.buildActivity(MainActivity::class.java)
+            .setup().start().resume().visible().get()
+        idle(6)
+        injectDemoPosts(a)
+        idle(4)
+        a.onBackPressedDispatcher.onBackPressed()
+        idle(6)
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        val window = (dialog as? android.app.Dialog)?.window
+        if (window != null) {
+            // Size the dialog window like a real device so the shot is representative.
+            val root = window.decorView
+            root.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(2340, android.view.View.MeasureSpec.AT_MOST),
+            )
+            root.layout(0, 0, 1080, root.measuredHeight)
+            val bitmap = android.graphics.Bitmap.createBitmap(1080, 2340, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            canvas.drawColor(0x66000000)
+            root.draw(canvas)
+            outDir.mkdirs()
+            java.io.FileOutputStream(File(outDir, "11_exit.png")).use {
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
     }
 }
