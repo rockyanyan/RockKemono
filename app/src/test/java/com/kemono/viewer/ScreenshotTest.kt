@@ -245,12 +245,21 @@ class ScreenshotTest {
         idle(4)
         val et = a.findViewById<android.widget.EditText>(R.id.etQuery)
         et?.setText("miko")
-        // Show the platform filter in use: "All" is default, so pick fanbox instead.
+        // Highlight a platform chip without triggering the network reload, then feed the
+        // grid the demo cards so the shot shows real results rather than the empty state.
         val group = a.findViewById<com.google.android.material.chip.ChipGroup>(R.id.groupPlatform)
-        val fanbox = (0 until group.childCount)
+        (0 until group.childCount)
             .map { group.getChildAt(it) as com.google.android.material.chip.Chip }
             .firstOrNull { it.text == "fanbox" }
-        fanbox?.isChecked = true
+            ?.isChecked = true
+        val frag = a.supportFragmentManager.fragments
+            .firstOrNull { it is com.kemono.viewer.ui.search.SearchFragment } ?: return
+        val adapterField = com.kemono.viewer.ui.search.SearchFragment::class.java
+            .getDeclaredField("postAdapter").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val adapter = adapterField.get(frag) as androidx.recyclerview.widget.ListAdapter<PostCard, *>
+        adapter.submitList(demoPosts)
+        a.findViewById<android.widget.TextView>(R.id.empty)?.visibility = View.GONE
         idle(4)
         shoot(a, "04_search")
     }
